@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>My First Map</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link href="https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.css" rel="stylesheet">
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.js"></script>
+    <style>
+        body { margin: 0; padding: 0; }
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+        #map-title {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 2;
+    background: white;
+    padding: 12px 18px;
+    border-radius: 5px;
+    font-family: Arial, sans-serif;
+    font-size: 20px;
+    font-weight: bold;
+}
+#legend {
+    position: absolute;
+    bottom: 30px;
+    right: 20px;
+    z-index: 2;
+    background: white;
+    padding: 15px;
+    border-radius: 5px;
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+
+#legend p {
+    margin: 8px 0;
+}
+    </style>
+</head>
+<body>
+    <div id="map-title">World City Populations</div>
+<div id="map"></div>
+<div id="legend">
+    <strong>City Population</strong>
+    <p><span style="color:#d73027;">●</span> Megacities (10 million+)</p>
+    <p><span style="color:#4393c3;">●</span> Other cities</p>
+    <p>Circle size represents population</p>
+</div>
+    <script>
+        mapboxgl.accessToken = 'pk.eyJ1Ijoia2NyMjQiLCJhIjoiY213cjdjbWE4MGhteDMwb2M5MnQ4OHc3NCJ9.CHNJF6B8a4Qt7rOPeA-hVQ';
+        const mymap = new mapboxgl.Map({
+            container: 'map',
+            style: 'mapbox://styles/mapbox/light-v11',
+            projection: 'globe',
+            center: [-96, 37.8],
+            zoom: 1
+        });
+        mymap.on('load', () => {
+    mymap.addSource('population', {
+        type: 'geojson',
+        data: 'data/world-cities.geojson'
+    });
+    
+mymap.addLayer({
+    id: 'population-layer',
+    type: 'circle',
+    source: 'population',
+    paint: {
+        // Circle radius scales with the square root of population.
+        'circle-radius': [
+            'max', 2,
+            ['*', 0.0025, ['sqrt', ['to-number', ['get', 'population'], 0]]]
+        ],
+
+        // Red represents megacities with 10 million or more people.
+        // Blue represents all other cities.
+        'circle-color': [
+            'case',
+            ['>=', ['get', 'population'], 10000000],
+            '#d73027',
+            '#4393c3'
+        ],
+
+        'circle-stroke-width': 0.5,
+        'circle-stroke-color': 'white'
+    }
+});
+
+// Show city name and population when a circle is clicked.
+mymap.on('click', 'population-layer', (e) => {
+    const city = e.features[0].properties;
+
+    new mapboxgl.Popup()
+        .setLngLat(e.lngLat)
+        .setHTML(
+            '<strong>' + city.city + '</strong><br>' +
+            'Population: ' + Number(city.population).toLocaleString()
+        )
+        .addTo(mymap);
+});
+
+// Change cursor when hovering over a city.
+mymap.on('mouseenter', 'population-layer', () => {
+    mymap.getCanvas().style.cursor = 'pointer';
+});
+
+mymap.on('mouseleave', 'population-layer', () => {
+    mymap.getCanvas().style.cursor = '';
+});
+
+
+});
+    </script>
+</body>
+</html>
