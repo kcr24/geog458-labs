@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Washington Wildfire Explorer</title>
+
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f3f5f2;
+  color: #26332d;
+}
+
+header {
+  background: #203c32;
+  color: white;
+  padding: 24px 30px;
+}
+
+header h1 {
+  margin: 0 0 7px;
+  font-size: 28px;
+}
+
+header p {
+  margin: 0;
+  color: #d4e3d9;
+  font-size: 14px;
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 18px;
+  padding: 18px;
+}
+
+.sidebar, .map-panel, .chart-panel {
+  background: white;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 2px 9px #00000010;
+}
+
+.sidebar h2 {
+  margin-top: 0;
+  font-size: 19px;
+}
+
+.sidebar p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #59685f;
+}
+
+.stat {
+  background: #edf3ed;
+  padding: 14px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+
+.stat strong {
+  display: block;
+  font-size: 25px;
+  color: #285b42;
+  margin-top: 5px;
+}
+
+label {
+  font-size: 13px;
+  font-weight: bold;
+}
+
+input, select, button {
+  font: inherit;
+}
+
+input {
+  width: 100%;
+  padding: 10px;
+  margin: 8px 0 14px;
+  border: 1px solid #d5ded6;
+  border-radius: 6px;
+  background: white;
+  color: #26332d;
+  font-size: 14px;
+}
+
+select {
+  width: 100%;
+  padding: 10px;
+  margin: 8px 0 16px;
+  border: 1px solid #d5ded6;
+  border-radius: 6px;
+  background: white;
+  color: #26332d;
+  font-size: 14px;
+}
+
+button.action-button {
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #285b42;
+  color: white;
+  cursor: pointer;
+  margin: 0 0 14px;
+}
+button.action-button:hover { background: #203c32; }
+
+#map {
+  height: 570px;
+  border-radius: 8px;
+}
+
+.main { min-width: 0; }
+
+.chart-panel { margin-top: 18px; }
+
+.chart-panel h2, .map-panel h2 {
+  font-size: 19px;
+  margin-top: 0;
+}
+
+#chart {
+  width: 100%;
+  min-height: 220px;
+}
+
+#causeChart {
+  width: 100%;
+  min-height: 220px;
+}
+
+.cause-bar {
+  cursor: pointer;
+}
+
+.cause-bar:hover {
+  opacity: 0.78;
+}
+
+.chart-description {
+  font-size: 13px;
+  color: #65756b;
+  margin-top: -5px;
+}
+
+.legend {
+  margin-top: 18px;
+  padding: 14px;
+  background: #f7f9f6;
+  border-radius: 8px;
+}
+
+.legend-title {
+  font-size: 13px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 9px 0;
+  font-size: 13px;
+  color: #4d5c52;
+}
+
+.legend-color {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid #88888850;
+  flex-shrink: 0;
+}
+
+footer {
+  padding: 18px 25px;
+  font-size: 12px;
+  color: #65756b;
+  line-height: 1.7;
+}
+
+@media(max-width: 800px) {
+  .dashboard { grid-template-columns: 1fr; }
+  #map { height: 430px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Washington Wildfire Explorer</h1>
+  <p>Mapping Historical Wildfire Patterns Across Washington State</p>
+</header>
+
+<div class="dashboard">
+
+  <aside class="sidebar">
+
+    <h2>Explore Wildfire Activity</h2>
+
+    <p>
+      Explore recorded wildfire perimeters and compare fire
+      activity across different years in Washington State.
+    </p>
+
+    <label for="yearFilter">Filter by year</label>
+    <select id="yearFilter">
+      <option value="all">All available years</option>
+    </select>
+
+    <label for="fireSearch">Search by wildfire name</label>
+    <input id="fireSearch" type="search" placeholder="Type a fire name..." autocomplete="off">
+
+    <label for="mapDisplay">Map display</label>
+    <select id="mapDisplay">
+      <option value="perimeters">Wildfire perimeters</option>
+      <option value="centers">Approximate perimeter centers</option>
+      <option value="both">Perimeters + centers</option>
+    </select>
+
+    <button class="action-button" id="resetButton" type="button">Reset filters and map</button>
+
+    <div class="stat">
+      Recorded fires
+      <strong id="fireCount">Loading...</strong>
+    </div>
+
+    <div class="stat">
+      Total acres burned
+      <strong id="acresTotal">Loading...</strong>
+    </div>
+
+    <div class="stat">
+      Selected wildfire
+      <strong id="selectedFire" style="font-size:16px">None</strong>
+      <div id="fireDetails" style="font-size:12px;line-height:1.6;margin-top:8px;color:#59685f">Click a perimeter or center to inspect a fire.</div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-title">Wildfire Perimeter Size</div>
+
+      <div class="legend-item">
+        <span class="legend-color" style="background:#f5d7a1"></span>
+        0–999 acres
+      </div>
+
+      <div class="legend-item">
+        <span class="legend-color" style="background:#e58a4f"></span>
+        1,000–9,999 acres
+      </div>
+
+      <div class="legend-item">
+        <span class="legend-color" style="background:#bc482e"></span>
+        10,000–49,999 acres
+      </div>
+
+      <div class="legend-item">
+        <span class="legend-color" style="background:#762b24"></span>
+        50,000+ acres
+      </div>
+
+      <p style="font-size:11px">
+        Colors represent reported wildfire perimeter acreage.
+      </p>
+    </div>
+
+    <p style="font-size:13px;line-height:1.6">
+      <b>How to use:</b><br>
+      Select a year to filter the map and charts.
+      Click a wildfire perimeter to view its details.
+    </p>
+
+  </aside>
+
+  <main class="main">
+
+    <section class="map-panel">
+      <h2>Wildfire Distribution Across Washington</h2>
+      <div id="map"></div>
+      <p style="font-size:11px;color:#65756b;margin:8px 2px 0">Point markers show approximate perimeter centers, not verified ignition locations.</p>
+    </section>
+
+    <section class="chart-panel">
+
+      <h2>Historical Wildfire Trends</h2>
+
+      <label for="chartMetric">Choose what to visualize:</label>
+
+      <select id="chartMetric">
+        <option value="count">Number of Recorded Fires</option>
+        <option value="acres">Total Acres Burned</option>
+      </select>
+
+      <p class="chart-description" id="chartDescription">
+        Annual number of wildfire records in the selected dataset.
+      </p>
+
+      <div id="chart"></div>
+
+    </section>
+
+    <section class="chart-panel">
+      <h2>Recorded Wildfires by Cause</h2>
+      <p class="chart-description">
+        Distribution of recorded wildfire causes in the retrieved dataset. Select a bar to filter the map and statistics; select it again to clear the cause filter.
+      </p>
+      <div id="causeChart"></div>
+      <p style="font-size:11px;color:#65756b;margin-top:8px">
+        Unknown, misspelled unknown, undetermined, and under-investigation labels are grouped together.
+      </p>
+    </section>
+
+  </main>
+
+</div>
+
+<footer>
+  <b>Data source:</b> Washington State Department of Natural Resources.<br>
+  <b>Dataset:</b> Washington Large Fires 1973–2025.<br>
+  <b>Author:</b> Kim Calderon.
+  <br>
+  <b>Note:</b> This dashboard currently displays the retrieved
+  dataset extract and should not be interpreted as a complete
+  count of all historical wildfires.
+</footer>
+
+<script>
+
+// MAPBOX ACCESS TOKEN
+mapboxgl.accessToken = 'pk.eyJ1Ijoia2NyMjQiLCJhIjoiY213cjdjbWE4MGhteDMwb2M5MnQ4OHc3NCJ9.CHNJF6B8a4Qt7rOPeA-hVQ';
+
+const map = new mapboxgl.Map({
+  container: 'map',
+  style: 'mapbox://styles/mapbox/outdoors-v12',
+  center: [-120.7, 47.4],
+  zoom: 6.1
+});
+
+map.addControl(new mapboxgl.NavigationControl(), "top-right");
+map.addControl(new mapboxgl.ScaleControl({ maxWidth: 110, unit: "imperial" }), "bottom-left");
+map.addControl(new mapboxgl.FullscreenControl(), "top-right");
+
+let allFeatures = [];
+let activeCause = null;
+
+function getCauseCategory(feature) {
+  const raw = String(feature.properties.CAUSE || "").trim();
+
+  if (!raw) return "Unknown / undetermined";
+
+  const normalized = raw.toUpperCase().replace(/[_-]+/g, " ").trim();
+
+  if (
+    normalized === "UNKNOWN" ||
+    normalized === "UNKOWN" ||
+    normalized === "UNDETERMINED" ||
+    normalized === "UNDER INVESTIGATION"
+  ) {
+    return "Unknown / undetermined";
+  }
+
+  return normalized
+    .toLowerCase()
+    .replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
+function getYear(feature) {
+  const p = feature.properties;
+  const raw = p.YEAR || p.FIREYEAR || p.STARTDATE;
+
+  if (!raw) return null;
+
+  const match = String(raw).match(/\d{4}/);
+
+  return match ? +match[0] : null;
+}
+
+function getAcres(feature) {
+  return Number(feature.properties.ACRES) || 0;
+}
+
+// Create one approximate center point for each perimeter. These are NOT ignition locations.
+function makeCenterPoint(feature) {
+  const geometry = feature.geometry;
+  if (!geometry) return null;
+  let rings = [];
+  if (geometry.type === "Polygon") rings = geometry.coordinates.slice(0, 1);
+  if (geometry.type === "MultiPolygon") rings = geometry.coordinates.map(poly => poly[0]);
+  const coords = rings.flat().filter(c => Array.isArray(c) && c.length >= 2);
+  if (!coords.length) return null;
+  const center = coords.reduce((acc, c) => [acc[0] + c[0], acc[1] + c[1]], [0, 0]).map(v => v / coords.length);
+  return { type: "Feature", properties: { ...feature.properties }, geometry: { type: "Point", coordinates: center } };
+}
+
+
+// D3 CHART
+
+function renderChart() {
+
+  const chart = d3.select("#chart");
+  chart.selectAll("*").remove();
+
+  const metric = document.getElementById("chartMetric").value;
+  const selectedYear = document.getElementById("yearFilter").value;
+  const description = document.getElementById("chartDescription");
+
+  if (metric === "count") {
+    description.textContent =
+      "Annual number of recorded wildfire events. Select any point to filter the map to that year.";
+  } else {
+    description.textContent =
+      "Combined reported acreage of wildfire events for each year. Select any point to filter the map to that year.";
+  }
+
+  // Keep the full historical trend visible while the map is filtered.
+  const values = d3.rollups(
+    allFeatures.filter(f => getYear(f)),
+    v => metric === "count" ? v.length : d3.sum(v, getAcres),
+    f => getYear(f)
+  ).sort((a, b) => a[0] - b[0]);
+
+  if (!values.length) {
+    chart.text("No data available for this selection.");
+    return;
+  }
+
+  const width = Math.max(300, document.getElementById("chart").clientWidth);
+  const height = 250;
+  const margin = { top: 20, right: 30, bottom: 45, left: 70 };
+
+  const svg = chart.append("svg")
+    .attr("width", "100%")
+    .attr("viewBox", `0 0 ${width} ${height}`);
+
+  const x = d3.scaleLinear()
+    .domain(d3.extent(values, d => d[0]))
+    .range([margin.left, width - margin.right]);
+
+  const y = d3.scaleLinear()
+    .domain([0, d3.max(values, d => d[1]) || 1])
+    .nice()
+    .range([height - margin.bottom, margin.top]);
+
+  svg.append("g")
+    .attr("transform", `translate(0,${height - margin.bottom})`)
+    .call(d3.axisBottom(x).tickFormat(d3.format("d")));
+
+  svg.append("g")
+    .attr("transform", `translate(${margin.left},0)`)
+    .call(d3.axisLeft(y).ticks(5).tickFormat(d3.format(",")));
+
+  svg.append("path")
+    .datum(values)
+    .attr("fill", "none")
+    .attr("stroke", "#bd653d")
+    .attr("stroke-width", 3)
+    .attr("d", d3.line()
+      .x(d => x(d[0]))
+      .y(d => y(d[1]))
+    );
+
+  // Click a point to filter the map and statistics to that year.
+  svg.selectAll(".chart-point")
+    .data(values)
+    .join("circle")
+    .attr("class", "chart-point")
+    .attr("cx", d => x(d[0]))
+    .attr("cy", d => y(d[1]))
+    .attr("r", d => String(d[0]) === selectedYear ? 7 : 4.5)
+    .attr("fill", d => String(d[0]) === selectedYear ? "#203c32" : "#bd653d")
+    .attr("stroke", "white")
+    .attr("stroke-width", d => String(d[0]) === selectedYear ? 2 : 1)
+    .style("cursor", "pointer")
+    .append("title")
+    .text(d => `${d[0]}: ${metric === "count" ? d[1].toLocaleString() + " recorded fires" : Math.round(d[1]).toLocaleString() + " acres burned"} — click to filter`);
+
+  svg.selectAll(".chart-point")
+    .on("click", (event, d) => {
+      document.getElementById("yearFilter").value = String(d[0]);
+      updateDashboard();
+    });
+
+  svg.append("text")
+    .attr("x", width / 2)
+    .attr("y", height - 5)
+    .attr("text-anchor", "middle")
+    .attr("font-size", 12)
+    .text("Year");
+
+  svg.append("text")
+    .attr("transform", "rotate(-90)")
+    .attr("x", -height / 2)
+    .attr("y", 16)
+    .attr("text-anchor", "middle")
+    .attr("font-size", 12)
+    .text(metric === "count" ? "Number of Fires" : "Acres Burned");
+}
+
+
+
+// INTERACTIVE WILDFIRE CAUSE CHART
+
+function renderCauseChart() {
+  const chart = d3.select("#causeChart");
+  chart.selectAll("*").remove();
+
+  const values = d3.rollups(
+    allFeatures,
+    group => group.length,
+    feature => getCauseCategory(feature)
+  ).map(([cause, count]) => ({ cause, count }))
+   .sort((a, b) => b.count - a.count);
+
+  if (!values.length) {
+    chart.text("No cause information is available in this dataset.");
+    return;
+  }
+
+  const width = Math.max(300, document.getElementById("causeChart").clientWidth);
+  const rowHeight = 32;
+  const height = Math.max(240, values.length * rowHeight + 30);
+  const margin = { top: 12, right: 35, bottom: 20, left: 175 };
+
+  const svg = chart.append("svg")
+    .attr("width", "100%")
+    .attr("viewBox", `0 0 ${width} ${height}`);
+
+  const x = d3.scaleLinear()
+    .domain([0, d3.max(values, d => d.count) || 1])
+    .nice()
+    .range([margin.left, width - margin.right]);
+
+  const y = d3.scaleBand()
+    .domain(values.map(d => d.cause))
+    .range([margin.top, height - margin.bottom])
+    .padding(0.22);
+
+  svg.append("g")
+    .attr("transform", `translate(0,${height - margin.bottom})`)
+    .call(d3.axisBottom(x).ticks(5).tickFormat(d3.format(",")));
+
+  svg.append("g")
+    .attr("transform", `translate(${margin.left},0)`)
+    .call(d3.axisLeft(y));
+
+  svg.selectAll(".cause-bar")
+    .data(values)
+    .join("rect")
+    .attr("class", "cause-bar")
+    .attr("x", margin.left)
+    .attr("y", d => y(d.cause))
+    .attr("width", d => x(d.count) - margin.left)
+    .attr("height", y.bandwidth())
+    .attr("rx", 3)
+    .attr("fill", d => activeCause === d.cause ? "#203c32" : "#bd653d")
+    .on("click", (event, d) => {
+      activeCause = activeCause === d.cause ? null : d.cause;
+      updateDashboard();
+    })
+    .append("title")
+    .text(d => `${d.cause}: ${d.count.toLocaleString()} records — click to filter`);
+
+  svg.selectAll(".cause-count")
+    .data(values)
+    .join("text")
+    .attr("class", "cause-count")
+    .attr("x", d => x(d.count) + 6)
+    .attr("y", d => y(d.cause) + y.bandwidth() / 2)
+    .attr("dominant-baseline", "middle")
+    .attr("font-size", 11)
+    .attr("fill", "#4d5c52")
+    .text(d => d.count.toLocaleString());
+}
+
+// UPDATE DASHBOARD
+
+function updateDashboard() {
+
+  const selectedYear = document.getElementById("yearFilter").value;
+  const searchTerm = document.getElementById("fireSearch").value.trim().toLowerCase();
+
+  const filtered = allFeatures.filter(f => {
+    const yearMatches = selectedYear === "all" || getYear(f) === Number(selectedYear);
+    const name = String(f.properties.FIRENAME || "").toLowerCase();
+    const nameMatches = !searchTerm || name.includes(searchTerm);
+    const causeMatches = !activeCause || getCauseCategory(f) === activeCause;
+    return yearMatches && nameMatches && causeMatches;
+  });
+
+  document.getElementById("fireCount").textContent =
+    filtered.length.toLocaleString();
+
+  document.getElementById("acresTotal").textContent =
+    Math.round(
+      d3.sum(filtered, getAcres)
+    ).toLocaleString();
+
+  document.getElementById("selectedFire").textContent = "None";
+  document.getElementById("fireDetails").textContent = filtered.length
+    ? "Click a perimeter or center to inspect a fire."
+    : "No wildfire records match these filters. Try another year, search term, or cause.";
+
+  if (map.getSource("fires")) {
+
+    map.getSource("fires").setData({
+      type: "FeatureCollection",
+      features: filtered
+    });
+    map.getSource("fire-centers").setData({
+      type: "FeatureCollection",
+      features: filtered.map(makeCenterPoint).filter(Boolean)
+    });
+  }
+
+  // Keep all years visible in the chart and highlight the selected year.
+  renderChart();
+  renderCauseChart();
+
+}
+
+
+// LOAD WILDFIRE DATA
+
+map.on("load", async () => {
+
+  try {
+
+    const response = await fetch("./wildfires.geojson");
+
+    if (!response.ok) {
+      throw new Error("Could not load wildfire data.");
+    }
+
+    const data = await response.json();
+
+    allFeatures = data.features || [];
+
+    const years = [
+      ...new Set(
+        allFeatures.map(getYear).filter(Boolean)
+      )
+    ].sort((a,b) => a-b);
+
+    years.forEach(year => {
+
+      document.getElementById("yearFilter").add(
+        new Option(year, year)
+      );
+
+    });
+
+
+    // MAP DATA SOURCE
+
+    map.addSource("fires", {
+      type: "geojson",
+      data: data
+    });
+
+
+    // WILDFIRE PERIMETER COLORS
+
+    map.addSource("fire-centers", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: allFeatures.map(makeCenterPoint).filter(Boolean) }
+    });
+
+    map.addLayer({
+
+      id: "fire-polygons",
+
+      type: "fill",
+
+      source: "fires",
+
+      paint: {
+
+        "fill-color": [
+          "interpolate",
+          ["linear"],
+          ["get", "ACRES"],
+
+          0, "#f5d7a1",
+          1000, "#e58a4f",
+          10000, "#bc482e",
+          50000, "#762b24"
+
+        ],
+
+        "fill-opacity": 0.55
+
+      }
+
+    });
+
+
+    // PERIMETER OUTLINES
+
+    map.addLayer({
+
+      id: "fire-outlines",
+
+      type: "line",
+
+      source: "fires",
+
+      paint: {
+
+        "line-color": "#78382b",
+
+        "line-width": 0.7
+
+      }
+
+    });
+
+
+    // POINT LAYER: approximate perimeter centers, not ignition points.
+    map.addLayer({
+      id: "fire-center-points",
+      type: "circle",
+      source: "fire-centers",
+      layout: { visibility: "none" },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 9, 6],
+        "circle-color": "#203c32",
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 1.2,
+        "circle-opacity": 0.85
+      }
+    });
+
+    // Keep point and polygon representations synchronized.
+    const updateMapDisplay = () => {
+      const mode = document.getElementById("mapDisplay").value;
+      map.setLayoutProperty("fire-polygons", "visibility", mode === "centers" ? "none" : "visible");
+      map.setLayoutProperty("fire-outlines", "visibility", mode === "centers" ? "none" : "visible");
+      map.setLayoutProperty("fire-center-points", "visibility", mode === "perimeters" ? "none" : "visible");
+    };
+    document.getElementById("mapDisplay").addEventListener("change", updateMapDisplay);
+    updateMapDisplay();
+
+    // CLICK POPUP
+    const showFirePopup = e => {
+
+      const f = e.features[0];
+      const p = f.properties;
+
+      document.getElementById("selectedFire").textContent = p.FIRENAME || "Unnamed fire";
+      document.getElementById("fireDetails").textContent =
+        `Year: ${getYear(f) || "Unknown"} · Acres: ${getAcres(f).toLocaleString()} · Agency: ${p.AGENCY || "Unknown"}`;
+
+      new mapboxgl.Popup()
+
+        .setLngLat(e.lngLat)
+
+        .setHTML(`
+          <b>${p.FIRENAME || "Unnamed fire"}</b><br>
+          Year: ${getYear(f) || "Unknown"}<br>
+          Acres: ${getAcres(f).toLocaleString()}<br>
+          Agency: ${p.AGENCY || "Unknown"}
+        `)
+
+        .addTo(map);
+    };
+
+    map.on("click", "fire-polygons", showFirePopup);
+    map.on("click", "fire-center-points", showFirePopup);
+
+    // HOVER INTERACTION
+
+    map.on("mouseenter", "fire-polygons", () => {
+
+      map.getCanvas().style.cursor = "pointer";
+
+    });
+
+    map.on("mouseleave", "fire-polygons", () => {
+
+      map.getCanvas().style.cursor = "";
+
+    });
+
+
+    // FILTER EVENTS
+
+    document.getElementById("yearFilter")
+      .addEventListener("change", updateDashboard);
+
+    document.getElementById("chartMetric")
+      .addEventListener("change", updateDashboard);
+    document.getElementById("fireSearch")
+      .addEventListener("input", updateDashboard);
+    document.getElementById("resetButton")
+      .addEventListener("click", () => {
+        document.getElementById("yearFilter").value = "all";
+        document.getElementById("fireSearch").value = "";
+        document.getElementById("mapDisplay").value = "perimeters";
+        activeCause = null;
+        updateMapDisplay();
+        map.flyTo({ center: [-120.7, 47.4], zoom: 6.1, essential: true });
+        updateDashboard();
+      });
+
+    // INITIAL DASHBOARD
+
+    updateDashboard();
+
+  } catch (error) {
+
+    console.error(error);
+
+    document.getElementById("fireCount").textContent = "Error";
+
+    alert(
+      "Could not load wildfire data: " + error.message
+    );
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>
